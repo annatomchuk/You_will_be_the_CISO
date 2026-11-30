@@ -3343,6 +3343,7 @@
     }
 
     // ==========================================
+    // ==========================================
     // RENDER & LOGIC FOR MODULE 12 (FINAL DEFENSE)
     // ==========================================
     function renderModule12() {
@@ -3366,28 +3367,34 @@
             }
         });
 
-        const recIds = ["I01", "I02", "I03", "I05"];
+        const recIds = finalModuleData.stage2OptimalIds || ["I01", "I02", "I03", "I05"];
+        const maxBudget = finalModuleData.budgetLimit || 80000;
+        const maxHours = finalModuleData.hoursLimit || 700;
+
         const isStage2Optimal = fs.stage2Submitted &&
-            selectedCost <= 80000 &&
-            selectedHours <= 700 &&
+            selectedCost <= maxBudget &&
+            selectedHours <= maxHours &&
             recIds.every(id => fs.stage2Selected.includes(id)) &&
-            fs.stage2Selected.length === 4;
+            fs.stage2Selected.length === recIds.length;
 
         let stage3Correct = 0;
         finalModuleData.stage3Cards.forEach(card => {
             if (fs.stage3[card.id] === card.correct) stage3Correct++;
         });
 
-        let stage4Correct = 0;
+        // Для етапу 4 зараховуємо виконання, якщо користувач ввів текст у поле відповіді
+        let stage4AnsweredCount = 0;
         finalModuleData.stage4Questions.forEach((q, idx) => {
-            if (fs.stage4[idx] === q.correct) stage4Correct++;
+            if (fs.stage4 && fs.stage4[idx] && fs.stage4[idx].trim().length > 0) {
+                stage4AnsweredCount++;
+            }
         });
 
-        const totalScore = stage1Correct + (isStage2Optimal ? 1 : 0) + stage3Correct + stage4Correct;
+        const totalScore = stage1Correct + (isStage2Optimal ? 1 : 0) + stage3Correct + stage4AnsweredCount;
         const maxScore = 12;
 
-        let sec = 45 + (stage1Correct * 5) + (isStage2Optimal ? 15 : 0) + (stage3Correct * 4) + (stage4Correct * 3);
-        let trust = 65 + (stage1Correct * 3) + (isStage2Optimal ? 10 : (fs.stage2Submitted ? -10 : 0)) + (stage3Correct * 3) + (stage4Correct * 2);
+        let sec = 45 + (stage1Correct * 5) + (isStage2Optimal ? 15 : 0) + (stage3Correct * 4) + (stage4AnsweredCount * 3);
+        let trust = 65 + (stage1Correct * 3) + (isStage2Optimal ? 10 : (fs.stage2Submitted ? -10 : 0)) + (stage3Correct * 3) + (stage4AnsweredCount * 2);
         let risk = totalScore >= 10 ? "Низький" : (totalScore >= 6 ? "Помірний" : "Критичний");
 
         updateDashboardMetrics({
@@ -3396,7 +3403,7 @@
             risk: risk
         });
 
-        const completedTasks = Object.keys(fs.stage1).length + (fs.stage2Submitted ? 1 : 0) + Object.keys(fs.stage3).length + Object.keys(fs.stage4).length;
+        const completedTasks = Object.keys(fs.stage1).length + (fs.stage2Submitted ? 1 : 0) + Object.keys(fs.stage3).length + stage4AnsweredCount;
         document.getElementById('progress-indicator-box').innerHTML = `Етапи фінального захисту: <span class="font-bold text-slate-800">${completedTasks} / 12 завдань</span>`;
 
         const stage1HTML = finalModuleData.stage1.map(item => {
@@ -3439,14 +3446,12 @@
 
         let stage2FeedbackHTML = '';
         if (fs.stage2Submitted) {
-            if (selectedCost > 80000 || selectedHours > 700) {
-                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-950 font-medium">❌ Перевищено ліміт ресурсів! Максимальний бюджет першого року — $80,000, а пропускна здатність команди — 700 годин. Зменште портфель.</div>`;
-            } else if (fs.stage2Selected.includes("I04") && !fs.stage2Selected.includes("I01")) {
-                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-950 font-medium">❌ Порушено залежності (Dependencies)! Не можна купувати дорогу IDM-систему (I04) до наведення ладу в базовому процесі JML (I01) — це призведе до автоматизації хаосу.</div>`;
+            if (selectedCost > maxBudget || selectedHours > maxHours) {
+                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-950 font-medium">❌ Перевищено ліміт ресурсів! Максимальний бюджет першого року — $${maxBudget.toLocaleString()}, а пропускна здатність команди — ${maxHours} годин. Зменште портфель.</div>`;
             } else if (isStage2Optimal) {
-                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 font-medium">✅ Ідеальний портфель Рік 1! Ви закрили всі Non-Negotiables та базові передумови (I01, I02, I03, I05) рівно за $75,000 та 650 годин, свідомо перенісши важку автоматизацію (I04, I06) на 2-й рік.</div>`;
+                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 font-medium">✅ Ідеальний портфель Рік 1! Ви закрили критичні базові передумови в межах ліміту $${maxBudget.toLocaleString()} та ${maxHours} годин.</div>`;
             } else {
-                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 font-medium">⚠️ Портфель вкладається в ліміт, але не закриває всі критичні базові прогалини першого року (перевірте, чи обрані всі 4 базові ініціативи I01, I02, I03, I05).</div>`;
+                stage2FeedbackHTML = `<div class="p-4 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 font-medium">⚠️ Портфель вкладається в ліміт, але перевірте склад обраних ініціатив згідно з потребами компанії.</div>`;
             }
         }
 
@@ -3471,30 +3476,15 @@
             `;
         }).join('');
 
+        // Етап 4: Рендеринг відкритих питань із textarea для введення аргументації CISO
         const stage4HTML = finalModuleData.stage4Questions.map((q, qIdx) => {
-            const userAns = fs.stage4[qIdx];
-            const optsHTML = q.options.map((opt, oIdx) => {
-                let style = "border-slate-300 bg-white hover:border-blue-500 text-slate-800";
-                if (userAns !== undefined) {
-                    if (oIdx === q.correct) style = "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
-                    else if (oIdx === userAns) style = "border-rose-400 bg-rose-50 text-rose-950";
-                    else style = "border-slate-200 bg-white text-slate-400";
-                }
-                return `<button onclick="answerFinalStage4(${qIdx}, ${oIdx})" class="w-full p-3 text-left border rounded-lg text-xs transition ${style}">${opt}</button>`;
-            }).join('');
-
-            let feedbackHTML = '';
-            if (userAns !== undefined) {
-                const ok = userAns === q.correct;
-                feedbackHTML = `<div class="p-3 rounded-lg text-xs border ${ok ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-amber-50 border-amber-200 text-amber-950'}"><strong>${ok ? '✅ Влучна відповідь Правлінню:' : '⚠️ Коментар комісії:'}</strong> ${q.takeaway}</div>`;
-            }
-
+            const savedText = (fs.stage4 && fs.stage4[qIdx]) || "";
             return `
                 <div class="p-5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
                     <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#122d55] text-white">${q.role}</span>
                     <div class="font-semibold text-sm text-slate-900">${q.question}</div>
-                    <div class="space-y-2">${optsHTML}</div>
-                    ${feedbackHTML}
+                    <textarea oninput="answerFinalStage4Open(${qIdx}, this.value)" rows="3" placeholder="Введіть вашу професійну аргументацію або відповідь стейкхолдеру..." class="w-full p-3 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-blue-600 bg-white">${savedText}</textarea>
+                    <div class="text-[11px] text-slate-500 italic">💡 Еталонний орієнтир для самоперевірки: ${q.takeaway}</div>
                 </div>
             `;
         }).join('');
@@ -3504,12 +3494,6 @@
             let verdictTitle = "Захист пройдено на рівні зрілого CISO (Відмінно)";
             let verdictStyle = "border-emerald-500 bg-emerald-50 text-emerald-950";
             let verdictDesc = "Ви бездоганно провели аудит доказів, сформували реалістичний портфель із урахуванням залежностей та бюджету, забезпечили керований контроль релізів у BAU та аргументовано захистили програму перед Правлінням.";
-
-            if (totalScore < 8) {
-                verdictTitle = "Захист потребує доопрацювання (Є критичні зауваження Правління)";
-                verdictStyle = "border-amber-500 bg-amber-50 text-amber-950";
-                verdictDesc = "Правління відзначило вашу ініціативність, але виявило прогалини у перевірці доказів, плануванні залежностей портфеля або управлінні аварійними винятками. Перегляньте підсвічені зауваження вище.";
-            }
 
             verdictCardHTML = `
                 <div class="p-8 rounded-2xl border-2 ${verdictStyle} shadow-md space-y-4">
@@ -3529,7 +3513,7 @@
                         <div class="bg-white p-3 rounded-lg border border-slate-200">Етап 1 (Докази): ${stage1Correct} / 3</div>
                         <div class="bg-white p-3 rounded-lg border border-slate-200">Етап 2 (Портфель): ${isStage2Optimal ? '1 / 1' : '0 / 1'}</div>
                         <div class="bg-white p-3 rounded-lg border border-slate-200">Етап 3 (Релізи BAU): ${stage3Correct} / 3</div>
-                        <div class="bg-white p-3 rounded-lg border border-slate-200">Етап 4 (Правління): ${stage4Correct} / 5</div>
+                        <div class="bg-white p-3 rounded-lg border border-slate-200">Етап 4 (Правління): ${stage4AnsweredCount} / 5</div>
                     </div>
                 </div>
             `;
@@ -3542,7 +3526,7 @@
                 </span>
                 <h1 class="text-2xl font-bold">Модуль 9. Фінальний захист CISO перед Правлінням компанії «${orgName}»</h1>
                 <p class="text-xs text-slate-200 max-w-4xl">
-                    <strong>Контекст кейсу:</strong> Ви — новопризначений CISO швидкого фінтех-сервісу <strong>«${orgName}»</strong>. Компанія готується до перевірки великим корпоративним клієнтом та виходу на ринок ЄС. У вашому підпорядкуванні — лише 2 фахівці ІБ, максимальний бюджет на програму першого року — <strong>$80,000</strong>, а ресурс команди — <strong>700 годин</strong>. Пройдіть усі 4 етапи комплексної симуляції та захистіть рішення перед Правлінням.
+                    <strong>Контекст кейсу:</strong> Ви — новопризначений CISO сервісу <strong>«${orgName}»</strong>. У вашому підпорядкуванні лише кілька фахівців, максимальний бюджет на програму першого року — <strong>$${maxBudget.toLocaleString()}</strong>, а ресурс команди — <strong>${maxHours} годин</strong>. Пройдіть усі 4 етапи комплексної симуляції та надайте відкриті аргументовані відповіді на виклики стейкхолдерів.
                 </p>
             </div>
 
@@ -3564,14 +3548,14 @@
                     <div>
                         <span class="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-3 py-1 rounded">Етап 2 із 4 &bull; Модулі 5, 6, 7</span>
                         <h2 class="text-xl font-bold text-slate-900 mt-2">Формування трирічної стратегії та портфеля Рік 1</h2>
-                        <p class="text-xs text-slate-500 mt-1">Оберіть ініціативи першого року в межах жорстких обмежень: <strong>макс. $80,000</strong> та <strong>макс. 700 годин</strong> команди.</p>
+                        <p class="text-xs text-slate-500 mt-1">Оберіть ініціативи першого року в межах жорстких обмежень: <strong>макс. $${maxBudget.toLocaleString()}</strong> та <strong>макс. ${maxHours} годин</strong>.</p>
                     </div>
                     <div class="flex space-x-3 text-xs font-bold">
-                        <div class="px-3.5 py-2 rounded-lg border ${selectedCost > 80000 ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-900'}">
-                            Бюджет: $${selectedCost.toLocaleString()} / $80,000
+                        <div class="px-3.5 py-2 rounded-lg border ${selectedCost > maxBudget ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-900'}">
+                            Бюджет: $${selectedCost.toLocaleString()} / $${maxBudget.toLocaleString()}
                         </div>
-                        <div class="px-3.5 py-2 rounded-lg border ${selectedHours > 700 ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-900'}">
-                            Ресурс: ${selectedHours} / 700 год
+                        <div class="px-3.5 py-2 rounded-lg border ${selectedHours > maxHours ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-900'}">
+                            Ресурс: ${selectedHours} / ${maxHours} год
                         </div>
                     </div>
                 </div>
@@ -3590,17 +3574,17 @@
                 <div class="border-b border-slate-200 pb-4">
                     <span class="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-3 py-1 rounded">Етап 3 із 4 &bull; Модулі 4, 7</span>
                     <h2 class="text-xl font-bold text-slate-900 mt-2">Операційне виконання контролю (Control Simulation у BAU)</h2>
-                    <p class="text-xs text-slate-500 mt-1">Контроль: <em>«Жодна критична зміна не розгортається без успішного тесту відкату для поточної версії та погодження»</em>. Оберіть дію для кожної заявки.</p>
+                    <p class="text-xs text-slate-500 mt-1">Оберіть правильну дію для кожної процедурної заявки.</p>
                 </div>
                 <div class="space-y-4">${stage3HTML}</div>
             </section>
 
-            <!-- STAGE 4 -->
+            <!-- STAGE 4 (ВІДКРИТІ ПИТАННЯ ПРАВЛІННЮ) -->
             <section class="bg-white p-6 sm:p-8 rounded-xl border border-slate-200/80 shadow-sm space-y-5">
                 <div class="border-b border-slate-200 pb-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3 py-1 rounded">Етап 4 із 4 &bull; Захист перед комісією</span>
-                    <h2 class="text-xl font-bold text-slate-900 mt-2">Захист програми перед Правлінням (5 запитань від стейкхолдерів)</h2>
-                    <p class="text-xs text-slate-500 mt-1">Дайте аргументовані відповіді на запитання членів Правління та зовнішнього аудитора.</p>
+                    <span class="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3 py-1 rounded">Етап 4 із 4 &bull; Відкритий захист перед комісією</span>
+                    <h2 class="text-xl font-bold text-slate-900 mt-2">Захист програми перед Правлінням (Відкриті запитання стейкхолдерів)</h2>
+                    <p class="text-xs text-slate-500 mt-1">Введіть власні професійні відповіді та аргументацію на кожне запитання членів Правління.</p>
                 </div>
                 <div class="space-y-4">${stage4HTML}</div>
 
@@ -3616,12 +3600,11 @@
                             <i class="fa-solid fa-paper-plane"></i>
                             <span>Надіслати письмову відповідь викладачу</span>
                         </button>
-                            <span id="submit-status-badge" class="text-xs font-medium text-slate-500">
+                        <span id="submit-status-badge" class="text-xs font-medium text-slate-500">
                         ${fs.workSubmitted ? '✅ Надіслано на перевірку' : '⚠️ Ще не надіслано'}
                         </span>
                     </div>
                 </div>
-                
             </section>
         `;
     }
@@ -3662,11 +3645,12 @@
         renderModule12();
     }
 
-    function answerFinalStage4(qIdx, optIdx) {
+    // Зберігає текст відкритої відповіді для Етапу 4
+    function answerFinalStage4Open(qIdx, textVal) {
         if (!checkAuthAndNotify()) return;
-        appState.finalState.stage4[qIdx] = optIdx;
+        if (!appState.finalState.stage4) appState.finalState.stage4 = {};
+        appState.finalState.stage4[qIdx] = textVal;
         saveState();
-        renderModule12();
     }
 
     function resetModule12() {
@@ -3680,6 +3664,7 @@
     applyProfileUI();
     renderSidebar();
     switchModule(appState.currentModuleId || 1);
+
     function submitWrittenWork() {
         if (!checkAuthAndNotify()) return;
         if (!appState.finalState.writtenJustification || appState.finalState.writtenJustification.trim() === "") {
@@ -3687,8 +3672,8 @@
             return;
         }
         appState.finalState.workSubmitted = true;
-        appState.finalState.gradeStatus = "На перевірці"; // Статус для викладача
-        saveState(); // Автоматично викличе збереження у Firestore через saveGameToCloud()
+        appState.finalState.gradeStatus = "На перевірці";
+        saveState();
     
         const badge = document.getElementById('submit-status-badge');
         if (badge) {
@@ -3697,7 +3682,7 @@
         }
         alert("Вашу письмову відповідь успішно надіслано викладачу на перевірку!");
     }
-window.submitWrittenWork = submitWrittenWork;
+    window.submitWrittenWork = submitWrittenWork;
 </script>
 <script type="module" src="auth.js"></script>
 </body>
