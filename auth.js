@@ -1,14 +1,6 @@
 // 1. Імпорти з Firebase SDK (версія 10.8.0)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { 
-    getAuth, 
-    GoogleAuthProvider, 
-    signInWithPopup, 
-    signInWithRedirect, 
-    getRedirectResult, 
-    signOut, 
-    onAuthStateChanged 
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // 2. Ваша конфігурація Firebase
@@ -31,21 +23,10 @@ export const googleProvider = new GoogleAuthProvider();
 // Ініціалізуємо глобальну змінну статусу авторизації за замовчуванням як false
 window.isUserLoggedIn = false;
 
-// Перевірка результату редіректу при поверненні на сторінку (для мобільних пристроїв)
-getRedirectResult(auth)
-    .then((result) => {
-        if (result && result.user) {
-            console.log("✅ Успішний вхід через мобільний редірект:", result.user.email);
-        }
-    })
-    .catch((error) => {
-        console.error("❌ Помилка після мобільного редіректу:", error);
-        alert("Не вдалося завершити вхід: " + error.message);
-    });
-
-// Елементи інтерфейсу в index.html
+// Елементи інтерфейсу в index.html (використовуємо обертку для безпеки, якщо DOM ще не завантажився)
 document.addEventListener("DOMContentLoaded", () => {
     const googleLoginBtn = document.getElementById('google-login-btn');
+    const userGreeting = document.getElementById('user-greeting');
 
     // 4. Логіка кліку на кнопку входу/виходу через Google
     if (googleLoginBtn) {
@@ -61,17 +42,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             try {
-                // Визначаємо, чи користувач заходить з телефона/планшета
-                const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-                if (isMobile) {
-                    // Для мобільних браузерів використовуємо повноекранне перенаправлення (щоб не блокувався popup)
-                    await signInWithRedirect(auth, googleProvider);
-                } else {
-                    // Для комп'ютерів залишаємо зручне спливаюче вікно
-                    const result = await signInWithPopup(auth, googleProvider);
-                    console.log("✅ Успішний вхід:", result.user.email);
-                }
+                const result = await signInWithPopup(auth, googleProvider);
+                console.log("✅ Успішний вхід:", result.user.email);
             } catch (error) {
                 console.error("❌ Помилка входу через Google:", error);
                 alert("Не вдалося увійти: " + error.message);
@@ -136,7 +108,9 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // 6. Глобальна функція автоматичної синхронізації з хмарою
+// 6. Глобальна функція автоматичної синхронізації з хмарою (виправлена)
 window.saveGameToCloud = async function() {
+    // Перевіряємо, чи є залогінений користувач і чи ініціалізований appState
     if (!auth || !auth.currentUser) return;
     if (typeof window.appState === 'undefined' || !window.appState) return;
 
@@ -144,6 +118,8 @@ window.saveGameToCloud = async function() {
 
     try {
         const userDocRef = doc(db, "users_progress", user.uid);
+        
+        // Очищаємо об'єкт від можливих undefined значень, які лякають Firestore
         const cleanState = JSON.parse(JSON.stringify(window.appState));
 
         const dataToSave = {
