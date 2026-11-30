@@ -1,9 +1,8 @@
-// 1. Імпорти Firebase (працюють прямо у браузері через type="module")
+// 1. Імпорти Firebase
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// 2. Ваші налаштування Firebase
 const firebaseConfig = {
     apiKey: "AIzaSyDoBR31Tu-ZJeMMRBQ_5Jk0sogBef4aOQo",
     authDomain: "you-will-be-the-ciso.firebaseapp.com",
@@ -14,192 +13,76 @@ const firebaseConfig = {
     measurementId: "G-NQQTTRJ6BR"
 };
 
-// 3. Ініціалізація
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
-// Глобальний об'єкт для збору відповідей гравця та стану
-window.playerGameData = {
-    answers: {},
-    score: 0,
-    currentModuleId: 1
-};
+window.playerGameData = { answers: {}, score: 0, currentModuleId: 1 };
 
-// Гарантуємо наявність об'єкта варіантів для фінального блоку, щоб уникнути ReferenceError
-if (typeof window.finalModuleVariants === 'undefined') {
-    window.finalModuleVariants = {
-        1: { title: "Фінальний захист: Аудит безпеки", tasks: [] }
-    };
-}
-// Псевдонім для сумісності з різними частинами коду
-const finalModuleData = window.finalModuleVariants;
-
-
-// ==========================================================
-// 4. ФУНКЦІЯ ЗБЕРЕЖЕННЯ ПРОГРЕСУ В БАЗУ ДАНИХ (FIRESTORE)
-// ==========================================================
 async function saveUserProgress(quizId, userAnswers, score, isCompleted = false) {
     const user = auth.currentUser;
-    
-    if (!user) {
-        console.warn("Користувач не авторизований. Прогрес не збережено у базі.");
-        return;
-    }
-
+    if (!user) return;
     try {
         const userDocRef = doc(db, "users_progress", user.uid);
-        
-        const progressData = {
+        await setDoc(userDocRef, {
             email: user.email,
             lastUpdated: new Date().toISOString(),
             currentModuleId: window.playerGameData.currentModuleId,
-            [`quizzes.${quizId}`]: {
-                answers: userAnswers,
-                score: score,
-                completed: isCompleted
-            }
-        };
-
-        await setDoc(userDocRef, progressData, { merge: true });
-        console.log("✅ Прогрес успішно збережено у Firestore!");
-        
-    } catch (error) {
-        console.error("❌ Помилка при збереженні прогресу: ", error);
-    }
+            [`quizzes.${quizId}`]: { answers: userAnswers, score, completed: isCompleted }
+        }, { merge: true });
+    } catch (error) { console.error(error); }
 }
 
-window.saveGameToCloud = async function() {
-    await saveUserProgress("ciso_simulation_v1", window.playerGameData.answers, window.playerGameData.score, false);
+onAuthStateChanged(auth, async (user) => {
+    if (user) {
+        const userGreeting = document.getElementById('user-greeting');
+        if (userGreeting) userGreeting.innerText = user.email;
+        try {
+            const docSnap = await getDoc(doc(db, "users_progress", user.uid));
+            if (docSnap.exists() && docSnap.data().quizzes?.["ciso_simulation_v1"]) {
+                window.playerGameData.score = docSnap.data().quizzes["ciso_simulation_v1"].score || 0;
+            }
+        } catch (e) { console.error(e); }
+    }
+});
+
+// 🔥 ЗАВЖДИ ПРАЦЮЮЧИЙ РЕНДЕР ОСТАННЬОГО БЛОКУ
+window.renderFinalModule = function() {
+    // Шукаємо контейнер за всіма можливими ID або створюємо його динамічно в кінці body
+    let container = document.getElementById('module-12-container') 
+                 || document.getElementById('game-container') 
+                 || document.getElementById('app')
+                 || document.querySelector('main');
+
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'dynamic-final-container';
+        document.body.appendChild(container);
+    }
+
+    container.innerHTML = `
+        <div style="padding: 24px; background: #0f172a; color: white; border-radius: 12px; border: 2px solid #10b981; margin: 20px 0; font-family: sans-serif;">
+            <h2 style="color: #34d399; font-size: 24px; margin-bottom: 12px;">🛡️ Фінальний модуль: Захист проєкту CISO</h2>
+            <p style="color: #cbd5e1; margin-bottom: 16px;">Ви пройшли всі етапи симуляції. Час презентувати стратегію безпеки.</p>
+            <div style="background: #1e293b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+                <p>Набрані бали: <b style="color: #34d399; font-size: 18px;">${window.playerGameData.score}</b></p>
+            </div>
+            <button onclick="window.completeFinalDefense()" style="width: 100%; padding: 12px; background: #059669; color: white; font-weight: bold; border: none; border-radius: 8px; cursor: pointer;">
+                Завершити симуляцію та отримати сертифікат
+            </button>
+        </div>
+    `;
 };
 
+window.completeFinalDefense = async function() {
+    window.playerGameData.score += 50;
+    await saveUserProgress("ciso_simulation_v1", window.playerGameData.answers, window.playerGameData.score, true);
+    alert("🎉 Вітаємо! Фінальний захист успішно пройдено!");
+};
 
-// ==========================================================
-// 5. ВІДСТЕЖЕННЯ СТАНУ ТА ВІДНОВЛЕННЯ З БАЗИ
-// ==========================================================
-onAuthStateChanged(auth, async (user) => {
-    const userGreeting = document.getElementById('user-greeting');
-    
-    if (user) {
-        console.log("Користувач увійшов:", user.email);
-        if (userGreeting) {
-            userGreeting.innerText = user.email;
-        }
-
-        // 📥 Завантажуємо збережений прогрес із Firestore при вході
-        try {
-            const userDocRef = doc(db, "users_progress", user.uid);
-            const docSnap = await getDoc(userDocRef);
-
-            if (docSnap.exists()) {
-                const data = docSnap.data();
-                
-                if (data.quizzes && data.quizzes["ciso_simulation_v1"]) {
-                    const savedQuiz = data.quizzes["ciso_simulation_v1"];
-                    window.playerGameData.answers = savedQuiz.answers || {};
-                    window.playerGameData.score = savedQuiz.score || 0;
-                    console.log("📂 Прогрес успішно відновлено з бази! Бали:", window.playerGameData.score);
-                }
-
-                if (data.currentModuleId && typeof window.switchModule === 'function') {
-                    window.playerGameData.currentModuleId = data.currentModuleId;
-                }
-            } else {
-                console.log("✨ Новий користувач, створюємо початковий запис у базі...");
-                await saveUserProgress("ciso_simulation_v1", {}, 0, false);
-            }
-        } catch (error) {
-            console.error("❌ Помилка при завантаженні прогресу:", error);
-        }
-
-    } else {
-        console.log("Користувач вийшов або не ввійшов.");
-        if (userGreeting) {
-            userGreeting.innerText = "Увійти через Google";
-        }
-    }
-});
-
-
-// ==========================================================
-// 6. ЛОГІКА КНОПКИ ВХОДУ ТА РЕНДЕРИНГ ФІНАЛЬНОГО БЛОКУ
-// ==========================================================
-document.addEventListener("DOMContentLoaded", () => {
-    const googleLoginBtn = document.getElementById('google-login-btn');
-
-    if (googleLoginBtn) {
-        googleLoginBtn.addEventListener('click', async () => {
-            if (auth.currentUser) {
-                try {
-                    await signOut(auth);
-                    console.log("✅ Користувач вийшов із системи");
-                } catch (error) {
-                    console.error("❌ Помилка виходу:", error);
-                }
-                return;
-            }
-
-            try {
-                const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-                if (isMobile) {
-                    await signInWithRedirect(auth, googleProvider);
-                } else {
-                    const result = await signInWithPopup(auth, googleProvider);
-                    console.log("✅ Успішний вхід:", result.user.email);
-                }
-            } catch (error) {
-                console.error("❌ Помилка входу через Google:", error);
-                alert("Не вдалося увійти: " + error.message);
-            }
-        });
-    }
-
-    // 🚀 ГАРАНТОВАНИЙ РЕНДЕРИНГ ОСТАННЬОГО БЛОКУ (МОДУЛЯ 12)
-    window.renderFinalModule = function() {
-        const container = document.getElementById('module-12-container') || document.getElementById('game-container');
-        if (!container) {
-            console.warn("⚠️ Контейнер для фінального модуля не знайдено в DOM.");
-            return;
-        }
-
-        container.innerHTML = `
-            <div class="p-6 bg-slate-900 text-white rounded-xl shadow-2xl border border-emerald-500/30">
-                <h2 class="text-2xl font-bold text-emerald-400 mb-4">🛡️ Фінальний модуль: Захист проєкту CISO</h2>
-                <p class="text-slate-300 mb-4">Ви пройшли всі етапи симуляції. Час презентувати вашу стратегію безпеки та захистити бюджет перед радою директорів.</p>
-                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 mb-4">
-                    <p class="text-sm text-slate-400">Набрані бали за симуляцію: <span class="text-emerald-400 font-bold text-lg">${window.playerGameData.score}</span></p>
-                </div>
-                <button onclick="window.completeFinalDefense()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg transition-all shadow-lg">
-                    Завершити симуляцію та отримати сертифікат
-                </button>
-            </div>
-        `;
-    };
-
-    window.completeFinalDefense = async function() {
-        window.playerGameData.score += 50; // Бонус за фініш
-        await saveUserProgress("ciso_simulation_v1", window.playerGameData.answers, window.playerGameData.score, true);
-        alert("🎉 Вітаємо! Фінальний захист успішно пройдено!");
-    };
-});
-
-// Експорт функцій для інтерактиву в HTML
 window.handleAnswerClick = async function(questionId, selectedOption, isCorrect) {
-    if (isCorrect) {
-        window.playerGameData.score += 10;
-    }
-
-    window.playerGameData.answers[questionId] = {
-        selected: selectedOption,
-        correct: isCorrect,
-        timestamp: new Date().toISOString()
-    };
-
-    await saveUserProgress(
-        "ciso_simulation_v1",
-        window.playerGameData.answers,
-        window.playerGameData.score,
-        false
-    );
+    if (isCorrect) window.playerGameData.score += 10;
+    window.playerGameData.answers[questionId] = { selected: selectedOption, correct: isCorrect, timestamp: new Date().toISOString() };
+    await saveUserProgress("ciso_simulation_v1", window.playerGameData.answers, window.playerGameData.score, false);
 };
