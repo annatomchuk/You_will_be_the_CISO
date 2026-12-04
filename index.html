@@ -2944,19 +2944,53 @@
         const simContainer = document.getElementById('simulator-container');
 
         if (sim.type === "two-stage") {
-            const p1OptionsHtml = sim.part1.options.map(opt => `
-                <button onclick="makeTwoStageDecision(1, '${opt.id}')" id="sim3-p1-${opt.id}" class="w-full p-4 border border-slate-300 rounded-xl hover:border-blue-600 hover:bg-blue-50/30 transition text-left space-y-1.5">
-                    <div class="font-bold text-slate-900 text-sm">${opt.label}</div>
-                    <p class="text-xs text-slate-600">${opt.desc}</p>
-                </button>
-            `).join('');
+            const saved3 = appState.selectedDecisions[3] || { part1: null, part2: null };
+            const isP1Decided = saved3.part1 !== null && saved3.part1 !== undefined;
+            const isP2Decided = saved3.part2 !== null && saved3.part2 !== undefined;
 
-            const p2OptionsHtml = sim.part2.options.map(opt => `
-                <button onclick="makeTwoStageDecision(2, '${opt.id}')" id="sim3-p2-${opt.id}" class="w-full p-4 border border-slate-300 rounded-xl hover:border-blue-600 hover:bg-blue-50/30 transition text-left space-y-1.5">
-                    <div class="font-bold text-slate-900 text-sm">${opt.label}</div>
-                    <p class="text-xs text-slate-600">${opt.desc}</p>
-                </button>
-            `).join('');
+            const p1OptionsHtml = sim.part1.options.map(opt => {
+                const isSelected = saved3.part1 === opt.id;
+                let style = "border-slate-300 bg-white text-slate-800";
+
+                if (isP1Decided) {
+                    if (isSelected) {
+                        style = "ring-2 ring-blue-600 bg-blue-50/70 font-semibold cursor-not-allowed";
+                    } else {
+                        style = "border-slate-200 bg-white text-slate-400 opacity-60 cursor-not-allowed";
+                    }
+                } else {
+                    style = "border-slate-300 bg-white hover:border-blue-600 hover:bg-blue-50/30 text-slate-800";
+                }
+
+                return `
+                    <button onclick="makeTwoStageDecision(1, '${opt.id}')" ${isP1Decided ? 'disabled' : ''} id="sim3-p1-${opt.id}" class="w-full p-4 border rounded-xl transition text-left space-y-1.5 ${style}">
+                        <div class="font-bold text-slate-900 text-sm">${opt.label}</div>
+                        <p class="text-xs text-slate-600">${opt.desc}</p>
+                    </button>
+                `;
+            }).join('');
+
+            const p2OptionsHtml = sim.part2.options.map(opt => {
+                const isSelected = saved3.part2 === opt.id;
+                let style = "border-slate-300 bg-white text-slate-800";
+
+                if (isP2Decided) {
+                    if (isSelected) {
+                        style = "ring-2 ring-blue-600 bg-blue-50/70 font-semibold cursor-not-allowed";
+                    } else {
+                        style = "border-slate-200 bg-white text-slate-400 opacity-60 cursor-not-allowed";
+                    }
+                } else {
+                    style = "border-slate-300 bg-white hover:border-blue-600 hover:bg-blue-50/30 text-slate-800";
+                }
+
+                return `
+                    <button onclick="makeTwoStageDecision(2, '${opt.id}')" ${isP2Decided ? 'disabled' : ''} id="sim3-p2-${opt.id}" class="w-full p-4 border rounded-xl transition text-left space-y-1.5 ${style}">
+                        <div class="font-bold text-slate-900 text-sm">${opt.label}</div>
+                        <p class="text-xs text-slate-600">${opt.desc}</p>
+                    </button>
+                `;
+            }).join('');
 
             simContainer.innerHTML = `
                 <div class="border-b border-slate-200 pb-4">
@@ -2989,12 +3023,29 @@
         }
 
         // Standard single-stage simulator
-        const optionsHtml = sim.options.map(opt => `
-            <button onclick="makeDecision('${opt.id}')" id="sim-btn-${opt.id}" class="w-full p-5 border border-slate-300 rounded-xl hover:border-blue-600 hover:bg-blue-50/30 transition text-left space-y-2">
-                <div class="font-bold text-slate-900">${opt.label}</div>
-                <p class="text-xs text-slate-600">${opt.desc}</p>
-            </button>
-        `).join('');
+        const isDecided = appState.selectedDecisions[modId] !== null && appState.selectedDecisions[modId] !== undefined;
+
+        const optionsHtml = sim.options.map(opt => {
+            const isSelected = appState.selectedDecisions[modId] === opt.id;
+            let style = "border-slate-300 bg-white text-slate-800";
+
+            if (isDecided) {
+                if (isSelected) {
+                    style = "ring-2 ring-blue-600 bg-blue-50/70 font-semibold cursor-not-allowed";
+                } else {
+                    style = "border-slate-200 bg-white text-slate-400 opacity-60 cursor-not-allowed";
+                }
+            } else {
+                style = "border-slate-300 bg-white hover:border-blue-600 hover:bg-blue-50/30 text-slate-800";
+            }
+
+            return `
+                <button onclick="makeDecision('${opt.id}')" ${isDecided ? 'disabled' : ''} id="sim-btn-${opt.id}" class="w-full p-5 border rounded-xl transition text-left space-y-2 ${style}">
+                    <div class="font-bold text-slate-900">${opt.label}</div>
+                    <p class="text-xs text-slate-600">${opt.desc}</p>
+                </button>
+            `;
+        }).join('');
 
         simContainer.innerHTML = `
             <div class="border-b border-slate-200 pb-4">
@@ -3011,81 +3062,132 @@
             <div id="sim-feedback" class="hidden p-6 rounded-xl text-sm border space-y-3"></div>
         `;
 
-        if (appState.selectedDecisions[modId]) {
+        if (isDecided) {
             makeDecision(appState.selectedDecisions[modId]);
         } else {
             updateDashboardMetrics(mod.defaultMetrics);
         }
     }
 
+    function makeDecision(optionId) {
+        if (!checkAuthAndNotify()) return;
+        const modId = appState.currentModuleId;
+
+        // Захист від зміни вже обраного рішення
+        const currentSaved = appState.selectedDecisions[modId];
+        if (currentSaved !== null && currentSaved !== undefined && currentSaved !== optionId) {
+            return;
+        }
+
+        appState.selectedDecisions[modId] = optionId;
+        saveState();
+
+        const sim = modulesData[modId].simulator;
+        const opt = sim.options.find(o => o.id === optionId);
+        if (!opt) return;
+
+        // Блокуємо всі кнопки симулятора та оновлюємо їхні стилі
+        sim.options.forEach(o => {
+            const btn = document.getElementById('sim-btn-' + o.id);
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('cursor-not-allowed');
+                if (o.id === optionId) {
+                    btn.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/70', 'font-semibold');
+                } else {
+                    btn.classList.add('opacity-60', 'bg-slate-100');
+                    btn.classList.remove('hover:border-blue-600', 'hover:bg-blue-50/30');
+                }
+            }
+        });
+
+        // Показуємо блок Takeaway та фідбеку
+        const fb = document.getElementById('sim-feedback');
+        if (fb) {
+            fb.classList.remove('hidden');
+            fb.className = `p-6 rounded-xl text-sm border space-y-3 ${opt.style}`;
+            fb.innerHTML = `
+                <div class="font-bold ${opt.titleColor}">${opt.label}</div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 py-2 text-xs font-semibold">
+                    <div class="bg-white p-2.5 rounded border border-slate-200">🤝 Business Trust: <span class="${opt.trustClass}">${opt.trustText.replace(/\s*\(.*?\)/g, '')}</span></div>
+                    <div class="bg-white p-2.5 rounded border border-slate-200">💰 Витрати: <span class="text-slate-900">${opt.costText}</span></div>
+                    <div class="bg-white p-2.5 rounded border border-slate-200">⚠️ Risk Level: <span class="${opt.riskClass}">${opt.metrics.risk}</span></div>
+                </div>
+                <p class="text-slate-800"><strong>💡 CISO Takeaway:</strong> ${opt.takeaway}</p>
+            `;
+        }
+
+        updateDashboardMetrics(opt.metrics);
+    }
+
     function makeTwoStageDecision(part, optionId) {
         if (!checkAuthAndNotify()) return;
+        const saved3 = appState.selectedDecisions[3] || { part1: null, part2: null };
+
+        if (part === 1 && saved3.part1 !== null && saved3.part1 !== undefined && saved3.part1 !== optionId) return;
+        if (part === 2 && saved3.part2 !== null && saved3.part2 !== undefined && saved3.part2 !== optionId) return;
+
         const sim = modulesData[3].simulator;
         if (part === 1) {
             appState.selectedDecisions[3].part1 = optionId;
             saveState();
             const opt = sim.part1.options.find(o => o.id === optionId);
+
             sim.part1.options.forEach(o => {
                 const btn = document.getElementById('sim3-p1-' + o.id);
-                if (btn) btn.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50/40');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.classList.add('cursor-not-allowed');
+                    if (o.id === optionId) {
+                        btn.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/70', 'font-semibold');
+                    } else {
+                        btn.classList.add('opacity-60', 'bg-slate-100');
+                        btn.classList.remove('hover:border-blue-600', 'hover:bg-blue-50/30');
+                    }
+                }
             });
-            document.getElementById('sim3-p1-' + optionId).classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/40');
+
             const fb = document.getElementById('sim3-p1-feedback');
-            fb.className = `p-4 rounded-lg text-xs border ${opt.style}`;
-            fb.innerHTML = opt.feedback;
+            if (fb) {
+                fb.classList.remove('hidden');
+                fb.className = `p-4 rounded-lg text-xs border ${opt.style}`;
+                fb.innerHTML = opt.feedback;
+            }
         } else {
             appState.selectedDecisions[3].part2 = optionId;
             saveState();
             const opt = sim.part2.options.find(o => o.id === optionId);
+
             sim.part2.options.forEach(o => {
                 const btn = document.getElementById('sim3-p2-' + o.id);
-                if (btn) btn.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50/40');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.classList.add('cursor-not-allowed');
+                    if (o.id === optionId) {
+                        btn.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/70', 'font-semibold');
+                    } else {
+                        btn.classList.add('opacity-60', 'bg-slate-100');
+                        btn.classList.remove('hover:border-blue-600', 'hover:bg-blue-50/30');
+                    }
+                }
             });
-            document.getElementById('sim3-p2-' + optionId).classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/40');
+
             const fb = document.getElementById('sim3-p2-feedback');
-            fb.className = `p-5 rounded-xl text-sm border space-y-2 ${opt.style}`;
-            fb.innerHTML = `
-                <div class="font-bold ${opt.titleColor}">${opt.label}</div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 py-1.5 text-xs font-semibold">
-                    <div class="bg-white p-2.5 rounded border border-slate-200">🤝 Business Trust: <span class="${opt.trustClass}">${opt.trustText.replace(/\s*\(.*?\)/g, '')}</span></div>
-                    <div class="bg-white p-2.5 rounded border border-slate-200">💰 Витрати: <span class="text-slate-900">${opt.costText}</span></div>
-                    <div class="bg-white p-2.5 rounded border border-slate-200">⚠️ Risk Level: <span class="${opt.riskClass}">${opt.metrics.risk}</span></div>
-                </div>
-                <p class="text-slate-800 text-xs"><strong>💡 CISO Takeaway:</strong> ${opt.takeaway}</p>
-            `;
+            if (fb) {
+                fb.classList.remove('hidden');
+                fb.className = `p-5 rounded-xl text-sm border space-y-2 ${opt.style}`;
+                fb.innerHTML = `
+                    <div class="font-bold ${opt.titleColor}">${opt.label}</div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 py-1.5 text-xs font-semibold">
+                        <div class="bg-white p-2.5 rounded border border-slate-200">🤝 Business Trust: <span class="${opt.trustClass}">${opt.trustText.replace(/\s*\(.*?\)/g, '')}</span></div>
+                        <div class="bg-white p-2.5 rounded border border-slate-200">💰 Витрати: <span class="text-slate-900">${opt.costText}</span></div>
+                        <div class="bg-white p-2.5 rounded border border-slate-200">⚠️ Risk Level: <span class="${opt.riskClass}">${opt.metrics.risk}</span></div>
+                    </div>
+                    <p class="text-slate-800 text-xs"><strong>💡 CISO Takeaway:</strong> ${opt.takeaway}</p>
+                `;
+            }
             updateDashboardMetrics(opt.metrics);
         }
-    }
-
-    function makeDecision(optionId) {
-        if (!checkAuthAndNotify()) return;
-        const modId = appState.currentModuleId;
-        appState.selectedDecisions[modId] = optionId;
-        saveState();
-        const sim = modulesData[modId].simulator;
-        const opt = sim.options.find(o => o.id === optionId);
-        if (!opt) return;
-
-        sim.options.forEach(o => {
-            const btn = document.getElementById('sim-btn-' + o.id);
-            if (btn) btn.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50/40');
-        });
-        const activeBtn = document.getElementById('sim-btn-' + optionId);
-        if (activeBtn) activeBtn.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/40');
-
-        const fb = document.getElementById('sim-feedback');
-        fb.className = `p-6 rounded-xl text-sm border space-y-3 ${opt.style}`;
-        fb.innerHTML = `
-            <div class="font-bold ${opt.titleColor}">${opt.label}</div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 py-2 text-xs font-semibold">
-                <div class="bg-white p-2.5 rounded border border-slate-200">🤝 Business Trust: <span class="${opt.trustClass}">${opt.trustText.replace(/\s*\(.*?\)/g, '')}</span></div>
-                <div class="bg-white p-2.5 rounded border border-slate-200">💰 Витрати: <span class="text-slate-900">${opt.costText}</span></div>
-                <div class="bg-white p-2.5 rounded border border-slate-200">⚠️ Risk Level: <span class="${opt.riskClass}">${opt.metrics.risk}</span></div>
-            </div>
-            <p class="text-slate-800"><strong>💡 CISO Takeaway:</strong> ${opt.takeaway}</p>
-        `;
-
-        updateDashboardMetrics(opt.metrics);
     }
 
     function updateDashboardMetrics(m) {
