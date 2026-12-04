@@ -2835,26 +2835,31 @@
                     <div>${actionOrFeedback}</div>
                 `;
             } else {
+                const isAnswered = currentAnswers[qIndex] !== undefined;
+
                 let optionsHtml = q.options.map((opt, oIndex) => {
                     let btnStyle = "border-slate-300 bg-white hover:border-blue-500 hover:bg-blue-50/40 text-slate-800";
-                    if (currentAnswers[qIndex] !== undefined) {
+
+                    if (isAnswered) {
+                        // Якщо вже відповіли, робимо кнопки неактивними за стилем
                         if (oIndex === q.correct) {
-                            btnStyle = "border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold";
+                            btnStyle = "border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold cursor-not-allowed";
                         } else if (oIndex === currentAnswers[qIndex]) {
-                            btnStyle = "border-rose-400 bg-rose-50 text-rose-900";
+                            btnStyle = "border-rose-400 bg-rose-50 text-rose-900 cursor-not-allowed";
                         } else {
-                            btnStyle = "border-slate-200 bg-white text-slate-400";
+                            btnStyle = "border-slate-200 bg-white text-slate-400 cursor-not-allowed";
                         }
                     }
+
                     return `
-                        <button onclick="selectAnswer(${qIndex}, ${oIndex})" class="w-full p-3.5 text-left border rounded-lg transition text-sm ${btnStyle}">
+                        <button onclick="selectAnswer(${qIndex}, ${oIndex})" ${isAnswered ? 'disabled' : ''} class="w-full p-3.5 text-left border rounded-lg transition text-sm ${btnStyle}">
                             ${opt}
                         </button>
                     `;
                 }).join('');
 
                 let takeawayHtml = '';
-                if (currentAnswers[qIndex] !== undefined) {
+                if (isAnswered) {
                     const isCorrect = currentAnswers[qIndex] === q.correct;
                     takeawayHtml = `
                         <div class="p-4 rounded-lg text-xs border ${isCorrect ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
@@ -2878,7 +2883,12 @@
 
     function selectAnswer(qIndex, oIndex) {
         if (!checkAuthAndNotify()) return;
-        appState.answeredQuestions[appState.currentModuleId][qIndex] = oIndex;
+        const modId = appState.currentModuleId;
+
+        // ЗАХИСТ: якщо відповідь на це питання вже була дана, нічого не робимо
+        if (appState.answeredQuestions[modId][qIndex] !== undefined) return;
+
+        appState.answeredQuestions[modId][qIndex] = oIndex;
         saveState();
         renderQuiz();
     }
