@@ -3259,6 +3259,7 @@
         const stepsDone = (chosenOpt1 ? 1 : 0) + (chosenOpt2 ? 1 : 0) + (chosenOpt3 ? 1 : 0);
         document.getElementById('progress-indicator-box').innerHTML = `Прогрес детективу: <span class="font-bold text-slate-800">${stepsDone} / 3 кроків</span>`;
 
+        const locked1 = !!ds.step1Choice;
         const step1OptsHTML = d.step1.options.map(opt => {
             const isSelected = ds.step1Choice === opt.id;
             let style = "border-slate-300 bg-white hover:border-indigo-500 hover:bg-indigo-50/30";
@@ -3266,9 +3267,11 @@
                 style = opt.isOptimal
                     ? "border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/40"
                     : "border-amber-500 bg-amber-50/70 ring-2 ring-amber-500/40";
+            } else if (locked1) {
+                style = "border-slate-200 bg-white text-slate-400 opacity-60";
             }
             return `
-                <button onclick="chooseDetectiveStep1('${opt.id}')" class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style}">
+                <button onclick="chooseDetectiveStep1('${opt.id}')" ${locked1 ? 'disabled' : ''} class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style} ${locked1 ? 'cursor-not-allowed' : ''}">
                     <div class="font-bold text-sm text-slate-900">${opt.label}</div>
                     <p class="text-xs text-slate-600">${opt.desc}</p>
                 </button>
@@ -3278,6 +3281,7 @@
         let step2SectionHTML = '';
         if (ds.step1Choice) {
             const branch = d.step2Branches[ds.step1Choice];
+            const locked2 = !!ds.step2Choice;
             const step2OptsHTML = branch.options.map(opt => {
                 const isSelected = ds.step2Choice === opt.id;
                 let style = "border-slate-300 bg-white hover:border-indigo-500 hover:bg-indigo-50/30";
@@ -3285,9 +3289,11 @@
                     style = opt.isOptimal
                         ? "border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/40"
                         : "border-rose-400 bg-rose-50/70 ring-2 ring-rose-400/40";
+                } else if (locked2) {
+                    style = "border-slate-200 bg-white text-slate-400 opacity-60";
                 }
                 return `
-                    <button onclick="chooseDetectiveStep2('${opt.id}')" class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style}">
+                    <button onclick="chooseDetectiveStep2('${opt.id}')" ${locked2 ? 'disabled' : ''} class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style} ${locked2 ? 'cursor-not-allowed' : ''}">
                         <div class="font-bold text-sm text-slate-900">${opt.label}</div>
                         <p class="text-xs text-slate-600">${opt.desc}</p>
                     </button>
@@ -3317,6 +3323,7 @@
 
         let step3SectionHTML = '';
         if (ds.step2Choice && chosenOpt2) {
+            const locked3 = !!ds.step3Choice;
             const step3OptsHTML = d.step3.options.map(opt => {
                 const isSelected = ds.step3Choice === opt.id;
                 let style = "border-slate-300 bg-white hover:border-indigo-500 hover:bg-indigo-50/30";
@@ -3324,9 +3331,11 @@
                     style = opt.isOptimal
                         ? "border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/40"
                         : "border-rose-400 bg-rose-50/70 ring-2 ring-rose-400/40";
+                } else if (locked3) {
+                    style = "border-slate-200 bg-white text-slate-400 opacity-60";
                 }
                 return `
-                    <button onclick="chooseDetectiveStep3('${opt.id}')" class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style}">
+                    <button onclick="chooseDetectiveStep3('${opt.id}')" ${locked3 ? 'disabled' : ''} class="w-full p-4 text-left border rounded-xl transition space-y-1 ${style} ${locked3 ? 'cursor-not-allowed' : ''}">
                         <div class="font-bold text-sm text-slate-900">${opt.label}</div>
                         <p class="text-xs text-slate-600">${opt.desc}</p>
                     </button>
@@ -3423,9 +3432,9 @@
             ${summaryCardHTML}
         `;
     }
-
     function chooseDetectiveStep1(optId) {
         if (!checkAuthAndNotify()) return;
+        if (appState.detectiveState.step1Choice) return; // відповідь уже зафіксована
         appState.detectiveState.step1Choice = optId;
         appState.detectiveState.step2Choice = null;
         appState.detectiveState.step3Choice = null;
@@ -3435,6 +3444,7 @@
 
     function chooseDetectiveStep2(optId) {
         if (!checkAuthAndNotify()) return;
+        if (appState.detectiveState.step2Choice) return;
         appState.detectiveState.step2Choice = optId;
         appState.detectiveState.step3Choice = null;
         saveState();
@@ -3443,6 +3453,7 @@
 
     function chooseDetectiveStep3(optId) {
         if (!checkAuthAndNotify()) return;
+        if (appState.detectiveState.step3Choice) return;
         appState.detectiveState.step3Choice = optId;
         saveState();
         renderModule11();
@@ -3533,11 +3544,12 @@
             `;
         }).join('');
 
+        const stage2Locked = fs.stage2Submitted;
         const stage2HTML = finalModuleData.stage2Initiatives.map(init => {
             const checked = fs.stage2Selected.includes(init.id);
             return `
-                <label class="flex items-start space-x-3 p-4 rounded-xl border cursor-pointer transition ${checked ? 'border-blue-600 bg-blue-50/40' : 'border-slate-200 bg-white hover:border-slate-400'}">
-                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleFinalInitiative('${init.id}')" class="mt-1 h-4 w-4 text-blue-600 rounded border-slate-300">
+                <label class="flex items-start space-x-3 p-4 rounded-xl border transition ${stage2Locked ? 'cursor-not-allowed' : 'cursor-pointer'} ${checked ? 'border-blue-600 bg-blue-50/40' : (stage2Locked ? 'border-slate-200 bg-white opacity-60' : 'border-slate-200 bg-white hover:border-slate-400')}">
+                    <input type="checkbox" ${checked ? 'checked' : ''} ${stage2Locked ? 'disabled' : ''} onchange="toggleFinalInitiative('${init.id}')" class="mt-1 h-4 w-4 text-blue-600 rounded border-slate-300">
                     <div class="flex-1 text-xs space-y-1">
                         <div class="flex flex-wrap justify-between gap-2">
                             <span class="font-bold text-slate-900">${init.id}: ${init.name}</span>
@@ -3571,7 +3583,7 @@
                     else if (idx === userAns) style = "border-rose-400 bg-rose-50 text-rose-950";
                     else style = "border-slate-200 bg-white text-slate-400";
                 }
-                return `<button onclick="answerFinalStage3('${card.id}', ${idx})" class="w-full p-3 text-left border rounded-lg text-xs transition ${style}">${opt}</button>`;
+                return `<button onclick="answerFinalStage3('${card.id}', ${idx})" ${userAns !== undefined ? 'disabled' : ''} class="w-full p-3 text-left border rounded-lg text-xs transition ${style} ${userAns !== undefined ? 'cursor-not-allowed' : ''}">${opt}</button>`;
             }).join('');
 
             return `
@@ -3592,7 +3604,7 @@
                     else if (oIdx === userAns) style = "border-rose-400 bg-rose-50 text-rose-950";
                     else style = "border-slate-200 bg-white text-slate-400";
                 }
-                return `<button onclick="answerFinalStage4(${qIdx}, ${oIdx})" class="w-full p-3 text-left border rounded-lg text-xs transition ${style}">${opt}</button>`;
+                return `<button onclick="answerFinalStage4(${qIdx}, ${oIdx})" ${userAns !== undefined ? 'disabled' : ''} class="w-full p-3 text-left border rounded-lg text-xs transition ${style} ${userAns !== undefined ? 'cursor-not-allowed' : ''}">${opt}</button>`;
             }).join('');
 
             let feedbackHTML = '';
@@ -3689,8 +3701,8 @@
                 </div>
                 <div class="grid md:grid-cols-2 gap-3">${stage2HTML}</div>
                 <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
-                    <button onclick="submitFinalStage2()" class="px-5 py-2.5 bg-[#122d55] text-white text-xs font-semibold rounded-lg hover:bg-blue-900 transition">
-                        Затвердити портфель ініціатив Рік 1
+                    <button onclick="submitFinalStage2()" ${fs.stage2Submitted ? 'disabled' : ''} class="px-5 py-2.5 bg-[#122d55] text-white text-xs font-semibold rounded-lg hover:bg-blue-900 transition ${fs.stage2Submitted ? 'opacity-50 cursor-not-allowed' : ''}">
+                        ${fs.stage2Submitted ? 'Портфель затверджено' : 'Затвердити портфель ініціатив Рік 1'}
                     </button>
                     <span class="text-xs text-slate-500">Обрано ініціатив: <strong>${fs.stage2Selected.length}</strong></span>
                 </div>
@@ -3744,38 +3756,46 @@
     }
 
     function answerFinalStage1(artId, optIdx) {
-        if (!checkAuthAndNotify()) return;
-        appState.finalState.stage1[artId] = optIdx;
-        saveState();
-        renderModule12();
+    if (!checkAuthAndNotify()) return;
+    if (appState.finalState.stage1[artId] !== undefined) return;
+    appState.finalState.stage1[artId] = optIdx;
+    saveState();
+    renderModule12();
     }
 
     function toggleFinalInitiative(initId) {
         if (!checkAuthAndNotify()) return;
+        if (appState.finalState.stage2Submitted) return; // портфель вже затверджено
         const idx = appState.finalState.stage2Selected.indexOf(initId);
         if (idx > -1) appState.finalState.stage2Selected.splice(idx, 1);
         else appState.finalState.stage2Selected.push(initId);
-        appState.finalState.stage2Submitted = false;
         saveState();
         renderModule12();
     }
-
+    
     function submitFinalStage2() {
         if (!checkAuthAndNotify()) return;
+        if (appState.finalState.stage2Submitted) return;
+        if (appState.finalState.stage2Selected.length === 0) {
+            alert("Оберіть хоча б одну ініціативу перед затвердженням портфеля.");
+            return;
+        }
         appState.finalState.stage2Submitted = true;
         saveState();
         renderModule12();
     }
-
+    
     function answerFinalStage3(cardId, optIdx) {
         if (!checkAuthAndNotify()) return;
+        if (appState.finalState.stage3[cardId] !== undefined) return;
         appState.finalState.stage3[cardId] = optIdx;
         saveState();
         renderModule12();
     }
-
+    
     function answerFinalStage4(qIdx, optIdx) {
         if (!checkAuthAndNotify()) return;
+        if (appState.finalState.stage4[qIdx] !== undefined) return;
         appState.finalState.stage4[qIdx] = optIdx;
         saveState();
         renderModule12();
